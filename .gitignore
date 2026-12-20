@@ -1,0 +1,19 @@
+# Sorties de build et outillage local (jamais publies)
+build/
+local/
+node_modules/
+*.exe
+*.zip
+*.so
+*.o
+*.log
+
+# Copie locale des bibliotheques HMI de l'unite (ne jamais versionner)
+local/hmi-libs/
+
+# Editeurs / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
