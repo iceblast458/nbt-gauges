@@ -46,7 +46,7 @@
       "id": "temp_boite",
       "libelle": "Trans temp",
       "unite": "°C",
-      "source": "a_identifier",
+      "source": "egs:DA12",
       "min": -40,
       "max": 150,
       "zone_rouge": 120,

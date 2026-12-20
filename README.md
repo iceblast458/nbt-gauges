@@ -83,7 +83,7 @@ la moitié gauche : le profil doit prévoir 5 cartes max (ou le cadre adapte).
 
 ## Sources de données
 
-Trois voies, de la plus simple à la plus lourde. Elles peuvent se mélanger
+Quatre voies, de la plus simple à la plus lourde. Elles peuvent se mélanger
 dans un même profil.
 
 ### 1. CDS iDrive (aucun lecteur à écrire)
@@ -123,8 +123,14 @@ PID supplémentaires supportés sur ce DME : `01`, `03`, `06`, `07`, `0D`, `0E`,
 `49`, `4A`, `4C`, `51`, `5C`. Non supportés : `5E` (débit carburant) et aucun
 PID au-delà de `68`.
 
-Reste à vérifier : les valeurs **moteur tournant** (charge, débit d'air, régime,
-boost > 0) et l'accès **depuis le HU_NBT** (HSFZ NBT → ZGW, ou tunnel MOST).
+**Moteur tournant (ralenti, 20/12/2026)** : valeurs vivantes et cohérentes —
+régime 660–662 tr/min, charge 14,9–15,7 %, charge absolue 24,3 %, MAP 93–94 kPa,
+baro 98 kPa, admission 51 °C, débit d'air 5,1–5,4 g/s, rail 88,8–89,2 bar,
+eau 96–97 °C, huile 94–98 °C, tension 14,38 V, avance −3°, STFT +3,1 %,
+LTFT +8,6 %.
+
+Reste à vérifier : les valeurs **en roulant** (boost > 0 sous charge) et
+l'accès **depuis le HU_NBT** (HSFZ NBT → ZGW, ou tunnel MOST).
 
 ### 3. DIDs BMW N55 (MEVD17.2) via UDS `22` — partiellement connu
 
@@ -132,20 +138,26 @@ boost > 0) et l'accès **depuis le HU_NBT** (HSFZ NBT → ZGW, ou tunnel MOST).
 |---|---|---|
 | Pression avant papillon | `4205` (échelle 0,078125 hPa/unité) | utilisé par myNBT (N55) |
 | Pression ambiante | `4201` (échelle 0,0390625 hPa/unité) | utilisé par myNBT (N55) |
-| Régime moteur | `4807` | répond (0 moteur arrêté) ; échelle à confirmer moteur tournant |
-| Vitesse route | `4AB1` | répond (0 à l'arrêt) ; échelle à confirmer |
-| Température d'eau | `4300` | répond : ×0,75 − 48 → 95,25 °C (confirmé) |
-| Température d'huile | `4402` | répond : ×0,75 − 48 → 94,5 °C (confirmé) |
+| Régime moteur | `4807` | confirmé : même brut que l'OBD `0C`, × 0,25 → 662 tr/min |
+| Vitesse route | `4AB1` | répond (0 à l'arrêt) ; échelle à confirmer en roulant |
+| Température d'eau | `4300` | confirmé : × 0,75 − 48 → 96 °C (cohérent OBD `05`) |
+| Température d'huile | `4402` | confirmé : × 0,75 − 48 → 95,25 °C (cohérent OBD `5C`) |
 | Charge, admission, débit d'air, rail | — | couverts par OBD Mode 01 ci-dessus (pas de DID nécessaire) |
-| Température de boîte | — | à identifier côté EGS `0x18` ou CDS |
+| Température de boîte | — | couverte par l'EGS `0x18`, DID **`DA12`** (voir ci-dessous) |
+
+### 4. EGS `0x18` — température de boîte (validé le 20/12/2026, moteur tournant)
+
+- `22 F190` → VIN (EGS joignable à l'adresse `0x18`).
+- **`22 DA12`** → 2 octets big-endian, **`valeur − 48` °C** : `00 65` = 53 °C
+  puis `00 66` = 54 °C, en lente montée → mesure vivante et échelle confirmée.
+- `DA10` → `00 00` ; `DA11`, `DA13`, `1001`, `1002` → refus `7F 22 31`.
 
 `Boost = MAP − pression atmosphérique` ; `boost(mbar) = ((2 × live − ambient) × 10) / 256`
 (formule du lecteur myNBT) reste valable pour la carte Boost si l'on garde les
 DIDs.
 
-La température de boîte (`Trans temp`) viendra probablement de l'EGS (`0x18`)
-ou du CDS, pas du DME : à identifier. Si elle est introuvable, la carte reste
-en `--` comme sur la capture.
+La température de boîte (`Trans temp`) ne vient pas du DME mais de l'EGS
+(`22 DA12`), confirmée moteur tournant à 53–54 °C.
 
 ## Architecture dans le cadre myNBT
 
@@ -174,12 +186,13 @@ USB pour désactiver, valeurs rafraîchies uniquement quand la page a le focus.
 
 - [ ] **M0 — Vérifier l'existant.** myNBT Apps Manager v1.2.0 + app Performance :
   point de comparaison et source de valeurs CDS de référence.
-- [x] **M1 — Tester les sources.** Fait le 20/12/2026, contact mis, moteur
-  arrêté : OBD Mode 01 validé sur le DME `0x12` via le ZGW, DID `4205`, `4201`,
-  `4300`, `4402` confirmés, `4807`/`4AB1` répondent. Détail :
+- [x] **M1 — Tester les sources.** Fait le 20/12/2026. Moteur arrêté puis
+  tournant (ralenti) : OBD Mode 01 validé sur le DME `0x12` via le ZGW (toutes
+  les cartes de la capture sauf Trans temp), DID `4205`, `4201`, `4300`, `4402`,
+  `4807` confirmés, `4AB1` répond ; température de boîte confirmée sur l'EGS
+  `0x18` (`22 DA12`, 53 → 54 °C). Détail :
   [`docs/test-dme-2026-12-20.md`](docs/test-dme-2026-12-20.md).
-  Reste : valeurs moteur tournant, accès depuis le NBT, température de boîte
-  (EGS `0x18` / CDS).
+  Reste : valeurs en roulant (`4AB1`, boost > 0) et accès depuis le NBT.
 - [ ] **M2 — Catalogue et profil.** Figer la liste des mesures disponibles sur
   cette voiture avec unité, échelle, min/max, seuil rouge ; écrire le schéma
   JSON et les profils.
