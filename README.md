@@ -98,11 +98,12 @@ Valeurs déjà présentes dans l'unité, lues par abonnement depuis la page.
 | Temp. eau | `engine.temperature.engine` | confirmé (myNBT) |
 | Temp. huile | `engine.temperature.oil` | confirmé (myNBT) |
 
-### 2. OBD-II Mode 01 (`01 <PID>`) — à tester
+### 2. OBD-II Mode 01 (`01 <PID>`) — validé le 20/12/2026
 
-Les mesures de la capture correspondent à des PID OBD standards. Si le DME
-répond à ces requêtes à travers la passerelle (HSFZ ou tunnel MOST), toutes
-ces jauges deviennent disponibles sans cartographie BMW.
+Les mesures de la capture correspondent à des PID OBD standards. Testé sur la
+voiture (contact mis, moteur arrêté) : le DME `0x12` répond à toutes les
+requêtes `01 xx` via le ZGW en HSFZ. Détail et valeurs :
+[`docs/test-dme-2026-12-20.md`](docs/test-dme-2026-12-20.md).
 
 | Mesure | PID OBD | Unité OBD |
 |---|---|---|
@@ -117,11 +118,13 @@ ces jauges deviennent disponibles sans cartographie BMW.
 | Température ambiante | `46` | °C |
 | Température d'huile | `5C` | °C |
 
-**À vérifier en priorité** (nécessite le véhicule, contact mis) : adresser ces
-requêtes au DME (`0x12`) via le ZGW en HSFZ, ou via le tunnel MOST depuis
-l'unité. Le client HSFZ validé (projet `NBT_Diag_App`) sert de base pour ce test
-lecture seule depuis le PC. Réponse attendue `41 <PID> <données>`, ou refus
-`7F 01 11/12/31`.
+PID supplémentaires supportés sur ce DME : `01`, `03`, `06`, `07`, `0D`, `0E`,
+`11`, `13`, `15`, `1C`, `1F`, `21`, `2E`, `2F`, `30`, `31`, `34`, `3C`, `41`–`47`,
+`49`, `4A`, `4C`, `51`, `5C`. Non supportés : `5E` (débit carburant) et aucun
+PID au-delà de `68`.
+
+Reste à vérifier : les valeurs **moteur tournant** (charge, débit d'air, régime,
+boost > 0) et l'accès **depuis le HU_NBT** (HSFZ NBT → ZGW, ou tunnel MOST).
 
 ### 3. DIDs BMW N55 (MEVD17.2) via UDS `22` — partiellement connu
 
@@ -129,10 +132,10 @@ lecture seule depuis le PC. Réponse attendue `41 <PID> <données>`, ou refus
 |---|---|---|
 | Pression avant papillon | `4205` (échelle 0,078125 hPa/unité) | utilisé par myNBT (N55) |
 | Pression ambiante | `4201` (échelle 0,0390625 hPa/unité) | utilisé par myNBT (N55) |
-| Régime moteur | `4807` | secours myNBT, à confirmer sur le DME installé |
-| Vitesse route | `4AB1` | secours myNBT, à confirmer |
-| Température d'eau | `4300` | secours myNBT, à confirmer |
-| Température d'huile | `4402` | secours myNBT, à confirmer |
+| Régime moteur | `4807` | répond (0 moteur arrêté) ; échelle à confirmer moteur tournant |
+| Vitesse route | `4AB1` | répond (0 à l'arrêt) ; échelle à confirmer |
+| Température d'eau | `4300` | répond : ×0,75 − 48 → 95,25 °C (confirmé) |
+| Température d'huile | `4402` | répond : ×0,75 − 48 → 94,5 °C (confirmé) |
 | Charge, admission, débit d'air, rail, temp. boîte | — | à identifier dans la base `mevd172` / EGS `0x18` |
 
 `Boost = MAP − pression atmosphérique` ; `boost(mbar) = ((2 × live − ambient) × 10) / 256`
@@ -170,11 +173,12 @@ USB pour désactiver, valeurs rafraîchies uniquement quand la page a le focus.
 
 - [ ] **M0 — Vérifier l'existant.** myNBT Apps Manager v1.2.0 + app Performance :
   point de comparaison et source de valeurs CDS de référence.
-- [ ] **M1 — Tester les sources.** Depuis le PC avec le client HSFZ, sur DME
-  `0x12` : OBD `01 00` (PID supportés), `01 0C`, `01 05`, `01 04`, `01 0B`,
-  `01 0F`, `01 10`, `01 23`, `01 33`, `01 5C` ; puis les DID `22 4205`, `22 4201`,
-  `22 4807`, `22 4AB1`, `22 4300`, `22 4402`. Noter ce qui répond, les échelles
-  et les refus. Chercher la température de boîte (EGS `0x18` / CDS).
+- [x] **M1 — Tester les sources.** Fait le 20/12/2026, contact mis, moteur
+  arrêté : OBD Mode 01 validé sur le DME `0x12` via le ZGW, DID `4205`, `4201`,
+  `4300`, `4402` confirmés, `4807`/`4AB1` répondent. Détail :
+  [`docs/test-dme-2026-12-20.md`](docs/test-dme-2026-12-20.md).
+  Reste : valeurs moteur tournant, accès depuis le NBT, température de boîte
+  (EGS `0x18` / CDS).
 - [ ] **M2 — Catalogue et profil.** Figer la liste des mesures disponibles sur
   cette voiture avec unité, échelle, min/max, seuil rouge ; écrire le schéma
   JSON et les profils.
