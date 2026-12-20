@@ -1,0 +1,96 @@
+{
+  "nom": "N55 - tableau de bord",
+  "rafraichissement_ms": 200,
+  "tiles": [
+    {
+      "id": "boost",
+      "libelle": "Boost",
+      "unite": "bar",
+      "source": "dme:4205+4201",
+      "min": 0,
+      "max": 2.0,
+      "zone_rouge": 1.8,
+      "decimales": 2
+    },
+    {
+      "id": "charge",
+      "libelle": "Engine load",
+      "unite": "%",
+      "source": "obd:04",
+      "min": 0,
+      "max": 100,
+      "zone_rouge": 90,
+      "decimales": 1
+    },
+    {
+      "id": "regime",
+      "libelle": "Engine RPM",
+      "unite": "rpm",
+      "source": "cds:engine.RPMSpeed",
+      "min": 0,
+      "max": 8000,
+      "zone_rouge": 6700,
+      "decimales": 0
+    },
+    {
+      "id": "temp_admission",
+      "libelle": "Intake air",
+      "unite": "°C",
+      "source": "obd:0F",
+      "min": -40,
+      "max": 80,
+      "zone_rouge": 60,
+      "decimales": 1
+    },
+    {
+      "id": "temp_boite",
+      "libelle": "Trans temp",
+      "unite": "°C",
+      "source": "a_identifier",
+      "min": -40,
+      "max": 150,
+      "zone_rouge": 120,
+      "decimales": 0
+    },
+    {
+      "id": "rail",
+      "libelle": "Rail pressure",
+      "unite": "bar",
+      "source": "obd:23",
+      "min": 0,
+      "max": 250,
+      "zone_rouge": 220,
+      "decimales": 0
+    },
+    {
+      "id": "debit_air",
+      "libelle": "Air flow",
+      "unite": "g/s",
+      "source": "obd:10",
+      "min": 0,
+      "max": 250,
+      "zone_rouge": 200,
+      "decimales": 1
+    },
+    {
+      "id": "eau",
+      "libelle": "Coolant",
+      "unite": "°C",
+      "source": "cds:engine.temperature.engine",
+      "min": 40,
+      "max": 160,
+      "zone_rouge": 117,
+      "decimales": 1
+    },
+    {
+      "id": "map",
+      "libelle": "Manifold abs.",
+      "unite": "bar",
+      "source": "obd:0B",
+      "min": 0,
+      "max": 2.5,
+      "zone_rouge": 2.2,
+      "decimales": 2
+    }
+  ]
+}

@@ -1,153 +1,208 @@
-# NBT Sport Displays — jauges moteur style NBT Evo sur HU_NBT (iDrive 4)
+# NBT Gauges — tableau de bord de jauges personnalisable sur HU_NBT (iDrive 4)
 
 > **État : conception.** Aucun code compilé, rien d'installé sur le NBT.
-> Ce document fige l'objectif, l'existant, l'architecture retenue et les étapes.
+> Ce document fige l'objectif, l'existant, l'architecture et les étapes.
 
 ## Objectif
 
-Afficher des **jauges moteur en direct** dans l'iDrive du HU_NBT d'origine
-(BMW F10, QNX 6.5.0 x86, iDrive 4), dans l'esprit des **Sport Displays du NBT
-Evo** (ID5/ID6) : cadrans couple / puissance, pression de suralimentation,
-températures d'eau et d'huile, etc. — sans téléphone, sans boîtier externe,
-sans écran supplémentaire.
+Afficher sur l'écran iDrive du HU_NBT d'origine (BMW F10, QNX 6.5.0 x86)
+une **grille de cartes-jauges en direct**, comme une application de télémétrie
+OBD : chaque carte montre une mesure précise du moteur, et l'ensemble est
+**personnalisable** (quelles mesures, leurs plages, leurs seuils, leurs unités,
+leur ordre).
 
-Le véhicule cible : F10 535i xDrive, moteur **N55B30 (MEVD17.2)**, HU_NBT avec
-SSH root déjà déverrouillé et modules myNBT (Android Auto / CarPlay) installés,
-`REMOTE_HMI` et `TERMINAL_UI` codés.
+Référence visuelle (capture fournie par le propriétaire) : grille **5 colonnes
+× 2 lignes**, cartes sombres à bord fin, avec pour chaque carte :
 
-## À lire avant de coder : ce qui existe déjà
+- une **icône** et le **nom** de la mesure en haut ;
+- la **valeur numérique précise** en grand, avec son **unité** ;
+- un **mini-cadran semi-circulaire** en bas : graduations, aiguille, zone rouge ;
+- `--` quand la donnée est absente ou périmée.
 
-### myNBT – iDrive 4 Apps (Kammelleon) — v1.2.0 du 16/12/2026
+Exemples de la capture : Boost 1.3 bar · Engine load 47.0 % · Engine RPM
+1321 rpm · Intake air −12.3 °C · Trans temp -- · Rail pressure 375 bar ·
+Air flow 18.0 g/s · Coolant 89.6 °C · Manifold abs. 1.0 bar.
 
-Le cadre qui permet déjà de faire tourner des pages natives sur le NBT Classic :
+Différence avec la première ébauche (grands cadrans style NBT Evo, abandonnée) :
+pas de grands cadrans, mais **beaucoup de petites jauges configurables** avec
+des valeurs exactes.
+
+## Ce qui existe déjà (myNBT – iDrive 4 Apps, Kammelleon, v1.2.0)
+
+Le cadre qui fait tourner des pages natives sur le NBT Classic :
 <https://github.com/Kammelleon/myNBT-iD4-Apps>
 
-| App | Menu | Ce qu'elle affiche | Données |
-|---|---|---|---|
-| **Performance** (`boost-sport`) | Vehicle information > Performance | Régime moteur, vitesse, couple signé, température d'eau, température d'huile | CDS iDrive ; secours DME N55 désactivé par défaut |
-| **Boost and torque** | Vehicle information > Boost | Deux cadrans : pression de suralimentation (bar) et couple (Nm) | Couple via CDS ; boost via DME (DID 4205 + 4201, N55 uniquement) |
-| **G-Force** | Vehicle information > G-Force | G latéraux/longitudinaux, accélérateur, volant, frein | CDS |
-| **Acceleration Timer** | Vehicle information > Acceleration | 0–100, 100–200, 80–120 km/h | CDS |
-| **Trip and Fuel** | Vehicle information > Trip and Fuel | Consommation, autonomie, réservoir, températures, batterie | CDS |
-| **Android Auto / CarPlay** | — | Miroir du téléphone | USB |
+| App | Ce qu'elle affiche | Format |
+|---|---|---|
+| Performance | régime, vitesse, couple, temp. eau, temp. huile | barres |
+| Boost and torque | boost (DME N55), couple | 2 cadrans ronds |
+| G-Force | g latéraux/longitudinaux, volant, frein, gaz | cadran |
+| Acceleration Timer | 0–100, 100–200, 80–120 km/h | chrono |
+| Trip and Fuel | conso, autonomie, réservoir, températures, batterie | liste |
 
-Conséquence : **les jauges demandées existent déjà** en grande partie. Avant
-d'écrire une ligne de code, la première étape est de vérifier si cette version
-(v1.2.0) installée via le **myNBT Apps Manager** suffit.
+Ces apps ne sont **pas personnalisables** (ordre, plages, seuils, choix des
+mesures) et ne couvrent pas les mesures de la capture (charge moteur, temp.
+d'admission, débit d'air, pression rail, temp. de boîte, pression collecteur).
+Le projet garde donc sa raison d'être : une **grille configurable** de mesures
+précises.
 
-> L'installeur présent dans `carplay\NBT-AndroidAuto-Installer-2026.12.14.48-be19f03d.exe`
-> date du 14/12/2026, soit **avant** myNBT-iD4-Apps v1.2.0 (16/12/2026). Une
-> mise à jour du Manager et l'installation des pages Performance / Boost and
-> torque sont à considérer en priorité.
+## Principe d'une carte
 
-### Écosystème NBT Evo (inspiration, non compatible NBT Classic)
+| Élément | Règle |
+|---|---|
+| Valeur | numérique avec `decimales` du profil (0 à 2) ; jamais arrondie à l'unité de l'aiguille |
+| Absence | `--`, aiguille au repos, zone rouge non affichée |
+| Péremption | au-delà du délai du profil (défaut 2 s), la valeur est considérée absente |
+| Aiguille | position = `(valeur − min) / (max − min)`, bornée à [min, max] |
+| Zone rouge | à partir de `zone_rouge` (repère d'affichage, pas une alarme homologuée) |
+| Unité | imposée par la mesure, ou surchargée par le profil (`bar`/`psi`, `°C`/`°F`) |
+| Rafraîchissement | `rafraichissement_ms` du profil (défaut 200 ms, 100–1000) |
 
-- <https://github.com/MGD4096/NBTEVO_GAUGE_APP> — app native NBT Evo ID5/ID6 et EntryNav2.
-- <https://github.com/FreZZZeR/nbtevo-id6-apps> — jauges (boost/power/torque) et xDrive sur ID6.
-- <https://github.com/walnut-engineering/nbt-evo-homebrew> — apps QNX natives NBT Evo (ID5).
-- <https://github.com/DAviS0d/BMW-NBT-Emulator> — émulateur du NBT Classic (utile pour les essais).
+## Personnalisation (profil)
 
-Ces projets ciblent l'architecture NBT Evo (HMI différente) : **ne s'installent
-pas** sur NBT Classic. Ils servent uniquement de référence de rendu.
+Le profil est un fichier JSON déposé avec l'app (puis, en v2, éditable depuis
+l'écran avec la molette iDrive). Exemple complet : [`profils/n55-sport.json`](profils/n55-sport.json).
 
-## Ce que ce projet apporte en plus
+```json
+{
+  "nom": "N55 - tableau de bord",
+  "rafraichissement_ms": 200,
+  "tiles": [
+    { "id": "boost", "libelle": "Boost", "unite": "bar",
+      "source": "dme:4205+4201", "min": 0, "max": 2.0,
+      "zone_rouge": 1.8, "decimales": 2 }
+  ]
+}
+```
 
-Si l'existant suffit pour « avoir des jauges », ce projet vise le **delta**
-« comme sur NBT Evo » :
+Champs par carte : `id` (mesure du catalogue), `libelle` (affiché, traduisible),
+`unite`, `source`, `min`, `max`, `zone_rouge`, `decimales`, et en option une
+icône dédiée. Ordre des cartes = ordre du tableau ; 10 cartes maximum
+(5 × 2) en plein écran ; en mode **split screen** iDrive, la page n'occupe que
+la moitié gauche : le profil doit prévoir 5 cartes max (ou le cadre adapte).
 
-- deux **cadrans ronds** façon Sport Displays (couleur orange/rouge) au lieu de
-  barres, avec aiguille et valeur numérique ;
-- **puissance moteur calculée** à partir du couple et du régime
-  (`P = C × n × 2π/60`), affichée en ch et/ou kW ;
-- pression de suralimentation réelle et température d'huile regroupées sur la
-  page ;
-- graphismes générés par le projet (aucune image BMW reprise) ;
-- lecture seule côté véhicule : CDS uniquement, et au plus `22` (ReadDataByIdentifier)
-  pour les DIDs N55 si le lecteur de boost est activé.
+## Sources de données
 
-Le détail des écrans reste à valider avec le propriétaire (voir
-« Décisions à prendre »).
+Trois voies, de la plus simple à la plus lourde. Elles peuvent se mélanger
+dans un même profil.
 
-## Architecture (celle du cadre myNBT)
+### 1. CDS iDrive (aucun lecteur à écrire)
+
+Valeurs déjà présentes dans l'unité, lues par abonnement depuis la page.
+
+| Mesure | Propriété CDS | Statut |
+|---|---|---|
+| Régime moteur | `engine.RPMSpeed` | confirmé (myNBT) |
+| Vitesse route | `driving.speedActual` | confirmé (myNBT) |
+| Couple moteur | `engine.torque` | confirmé (myNBT) |
+| Temp. eau | `engine.temperature.engine` | confirmé (myNBT) |
+| Temp. huile | `engine.temperature.oil` | confirmé (myNBT) |
+
+### 2. OBD-II Mode 01 (`01 <PID>`) — à tester
+
+Les mesures de la capture correspondent à des PID OBD standards. Si le DME
+répond à ces requêtes à travers la passerelle (HSFZ ou tunnel MOST), toutes
+ces jauges deviennent disponibles sans cartographie BMW.
+
+| Mesure | PID OBD | Unité OBD |
+|---|---|---|
+| Charge moteur | `04` | % |
+| Température d'eau | `05` | °C |
+| Pression collecteur (MAP) | `0B` | kPa |
+| Régime moteur | `0C` | tr/min (×0,25) |
+| Température d'admission | `0F` | °C |
+| Débit d'air (MAF) | `10` | g/s |
+| Pression rail (GDI/diesel) | `23` | kPa (×10) |
+| Pression barométrique | `33` | kPa |
+| Température ambiante | `46` | °C |
+| Température d'huile | `5C` | °C |
+
+**À vérifier en priorité** (nécessite le véhicule, contact mis) : adresser ces
+requêtes au DME (`0x12`) via le ZGW en HSFZ, ou via le tunnel MOST depuis
+l'unité. Le client HSFZ validé (projet `NBT_Diag_App`) sert de base pour ce test
+lecture seule depuis le PC. Réponse attendue `41 <PID> <données>`, ou refus
+`7F 01 11/12/31`.
+
+### 3. DIDs BMW N55 (MEVD17.2) via UDS `22` — partiellement connu
+
+| Mesure | DID | Statut |
+|---|---|---|
+| Pression avant papillon | `4205` (échelle 0,078125 hPa/unité) | utilisé par myNBT (N55) |
+| Pression ambiante | `4201` (échelle 0,0390625 hPa/unité) | utilisé par myNBT (N55) |
+| Régime moteur | `4807` | secours myNBT, à confirmer sur le DME installé |
+| Vitesse route | `4AB1` | secours myNBT, à confirmer |
+| Température d'eau | `4300` | secours myNBT, à confirmer |
+| Température d'huile | `4402` | secours myNBT, à confirmer |
+| Charge, admission, débit d'air, rail, temp. boîte | — | à identifier dans la base `mevd172` / EGS `0x18` |
+
+`Boost = MAP − pression atmosphérique` ; `boost(mbar) = ((2 × live − ambient) × 10) / 256`
+(formule du lecteur myNBT) reste valable pour la carte Boost si l'on garde les
+DIDs.
+
+La température de boîte (`Trans temp`) viendra probablement de l'EGS (`0x18`)
+ou du CDS, pas du DME : à identifier. Si elle est introuvable, la carte reste
+en `--` comme sur la capture.
+
+## Architecture dans le cadre myNBT
 
 | Partie | Où elle tourne | Rôle |
 |---|---|---|
-| **Page** | dans iDrive (`HmiMain3D`), bibliothèque partagée `.so` | enregistre une page auprès du HMI, s'abonne au CDS, met à jour les modèles (images/textes) pendant qu'elle a le focus |
-| **Reader** (optionnel) | processus séparé sur l'unité | lit les valeurs absentes du CDS (boost) via le tunnel diagnostic MOST, et écrit de petits enregistrements dans `/fs/ram3` |
-| **Images / textes** | générés sur PC au build (Python + Pillow) | `layout`, cadrans, textes dans les langues iDrive |
-| **Installer** | dans myNBT Apps Manager (Windows, SSH) | copie les fichiers, arme la garde de démarrage |
+| **Page** | dans iDrive (`HmiMain3D`), bibliothèque partagée `.so` | grille de cartes, abonnement CDS, modèles d'images/textes, aiguilles |
+| **Reader** | processus séparé sur l'unité | lit ce que le CDS n'a pas (OBD Mode 01 ou DID `22`), écrit de petits enregistrements dans `/fs/ram3` |
+| **Images / textes** | générés au build (Python + Pillow) | icônes, arcs gradués, textes iDrive, chiffres |
+| **Profil** | fichier JSON livré avec l'app | choix et réglage des cartes |
+| **Installer** | myNBT Apps Manager (Windows, SSH) | copie des fichiers, garde de démarrage |
 
-Contraintes du cadre à respecter : cadre d'images/IDs, **startup guard** (une
-page qui ne survit pas 2 minutes est désactivée au démarrage suivant),
-`disable_aacp.txt` sur clé USB pour désactiver, pas de fenêtre WAL, aucun
-changement de routage caméra/système, mode split screen à gérer.
-
-## Données disponibles sur cette voiture
-
-| Grandeur | CDS iDrive | DID DME N55 (MEVD17.2) | Remarque |
-|---|---|---|---|
-| Régime moteur | `engine.RPMSpeed` | `4807` | DID à vérifier sur le DME installé |
-| Vitesse route | `driving.speedActual` | `4AB1` | DID à vérifier |
-| Couple moteur | `engine.torque` | — | signé (Nm) |
-| Température eau | `engine.temperature.engine` | `4300` | |
-| Température huile | `engine.temperature.oil` | `4402` | |
-| Pression avant papillon | — | `4205` | suralimentation ; échelle `0.078125 hPa/unité` |
-| Pression ambiante | — | `4201` | échelle `0.0390625 hPa/unité` |
-
-Formules : `P(kW) = C(Nm) × n(tr/min) × 2π/60 / 1000` ; `P(ch) = P(kW) × 1.35962` ;
-`boost(mbar) = ((2 × live − ambient) × 10) / 256` (formule du lecteur myNBT).
-
-Sources : `apps/boost-sport/README.md` et `apps/boost-and-torque/README.md` de
-myNBT-iD4-Apps ; référence DME : <https://emdzej.github.io/ediabasx-docs-sgbd/sgbd/mevd172/> ;
-CDS : <https://bimmergestalt.github.io/BMWConnectedAnalysis/cds/>.
+Règles du cadre à respecter : pas de fenêtre WAL, pas de changement de routage
+caméra/système, **garde de démarrage** (une page qui ne survit pas 2 minutes
+après installation est désactivée au boot suivant), `disable_aacp.txt` sur clé
+USB pour désactiver, valeurs rafraîchies uniquement quand la page a le focus.
 
 ## Prérequis (bloquants aujourd'hui)
 
-- [ ] **QNX SDP 6.5.0 x86 sous licence** (demande en cours) — sans `qcc`/`ntox86-g++`, pas de compilation.
-- [ ] **Bibliothèques HMI de l'unité** : `libAppFramework.A.so` et `libCoreFramework.A.so` copiées depuis **ton** NBT dans `local/hmi-libs/` (jamais publiées).
+- [ ] **QNX SDP 6.5.0 x86 sous licence** (demande en cours).
+- [ ] `libAppFramework.A.so` et `libCoreFramework.A.so` copiées depuis **ton** NBT dans `local/hmi-libs/` (jamais publiées).
 - [ ] **Python 3 + Pillow** et **Node.js 24** sur le PC (absents actuellement).
-- [ ] NBT : `REMOTE_HMI` + `TERMINAL_UI` codés (a priori déjà fait pour Android Auto), SSH root, câble ENET, contact mis.
-- [ ] Optionnel : QEMU (`qemu-system-i386`) pour les tests QNX sans la voiture.
+- [ ] NBT : `REMOTE_HMI` + `TERMINAL_UI` codés, SSH root, câble ENET, contact mis.
+- [ ] Optionnel : QEMU (`qemu-system-i386`) pour les essais hors voiture.
 
 ## Feuille de route
 
-- [ ] **M0 — Vérifier l'existant.** Installer/mettre à jour myNBT Apps Manager
-  v1.2.0, installer **Performance** et **Boost and torque**, vérifier que les
-  jauges s'affichent et que les valeurs sont cohérentes véhicule à l'arrêt.
-  Décider ensuite si une page propre reste utile.
-- [ ] **M1 — Spécifier la page.** Maquette 1024×374 (et mode split screen) :
-  cadrans, échelles, couleurs, valeurs, comportement quand une donnée manque
-  (`--`, aiguille à zéro, expiration 2 s).
-- [ ] **M2 — Outillage.** SDK QNX + Python/Pillow + Node 24 ; extraire les
-  bibliothèques HMI du NBT par SSH (copie seule, rien d'écrit sur l'unité).
-- [ ] **M3 — Page pilotée par CDS seule.** Régime, vitesse, couple, températures
-  d'eau et d'huile ; construite sur le modèle `apps/boost-sport` ; essai QEMU.
-- [ ] **M4 — Boost et puissance (optionnel).** Lecteur MOST (patron
-  `apps/boost-and-torque`) pour `4205`/`4201` ; calcul de la puissance ;
-  vérification des DIDs sur le N55.
+- [ ] **M0 — Vérifier l'existant.** myNBT Apps Manager v1.2.0 + app Performance :
+  point de comparaison et source de valeurs CDS de référence.
+- [ ] **M1 — Tester les sources.** Depuis le PC avec le client HSFZ, sur DME
+  `0x12` : OBD `01 00` (PID supportés), `01 0C`, `01 05`, `01 04`, `01 0B`,
+  `01 0F`, `01 10`, `01 23`, `01 33`, `01 5C` ; puis les DID `22 4205`, `22 4201`,
+  `22 4807`, `22 4AB1`, `22 4300`, `22 4402`. Noter ce qui répond, les échelles
+  et les refus. Chercher la température de boîte (EGS `0x18` / CDS).
+- [ ] **M2 — Catalogue et profil.** Figer la liste des mesures disponibles sur
+  cette voiture avec unité, échelle, min/max, seuil rouge ; écrire le schéma
+  JSON et les profils.
+- [ ] **M3 — Page grille (CDS seule).** Cartes de la capture disponibles via
+  CDS, rendu des valeurs et aiguilles, `--` sur donnée absente, build QEMU.
+- [ ] **M4 — Reader.** OBD Mode 01 ou DID `22` via le tunnel MOST (patron
+  `apps/boost-and-torque`), lecture seule, un seul lecteur à la fois.
 - [ ] **M5 — Installation et validation voiture.** Via Apps Manager, véhicule à
-  l'arrêt, logs exportés, garde de démarrage vérifiée, retour iDrive (BACK/MENU)
-  et split screen contrôlés.
+  l'arrêt, logs exportés, garde vérifiée, retour iDrive (BACK/MENU) et split
+  screen contrôlés.
 
 ## Sécurité et limites
 
 - Installation, mise à jour et essais **véhicule à l'arrêt**, alimentation stable.
-- Aucun service d'écriture : le reader n'envoie que `22` (lecture DID) ; aucune
-  routine, aucun codage, aucune écriture DME.
-- Risques connus du cadre myNBT : redémarrages inattendus, perte temporaire de
+- **Lecture seule** côté véhicule : CDS en lecture, et au plus `01 xx` / `22 xx`
+  par le reader. Aucun service d'écriture, aucun codage, aucune routine.
+- Risques connus du cadre : redémarrages inattendus, perte temporaire de
   fonctions (caméra, PDC), unité à récupérer en atelier en cas de problème.
-  La garde de démarrage limite les boucles de boot mais ne protège pas d'un
-  crash avant son exécution.
-- Page expérimentale, sans alarme de surchauffe indépendante ; les seuils
-  affichés sont des repères, pas une homologation.
+- Les zones rouges sont des **repères d'affichage**, pas une alarme de
+  surchauffe ni une homologation.
 - Ne pas manipuler l'écran en conduite.
 
 ## Licences et attribution
 
 Le cadre myNBT-iD4-Apps est sous **GPL-3.0 avec clause d'attribution** ; le
-client MOST/DSI (NBT-AAD) est sous **PolyForm Noncommercial 1.0.0**. En
-conséquence, ce projet reste **personnel et non commercial** et, s'il réutilise
-du code du cadre, doit conserver :
+client MOST/DSI (NBT-AAD) est sous **PolyForm Noncommercial 1.0.0**. Ce projet
+reste **personnel et non commercial** et, s'il réutilise du code du cadre, doit
+conserver :
 
 ```
 Based on myNBT-iD4-Apps by Kamil Bugla (Kammelleon), https://github.com/Kammelleon
@@ -160,19 +215,11 @@ Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky
 Ce dépôt ne contient ni binaire BMW, ni bibliothèque HMI extraite d'une unité,
 ni image BMW.
 
-## Décisions à prendre
-
-1. Se contenter de **Performance + Boost and torque** (M0) ou développer la
-   page « Sport Displays » (M1–M5) ?
-2. Contenu exact des écrans : cadrans ronds ou barres ? puissance en ch ou kW ?
-   afficher aussi la pression de suralimentation ?
-3. Licence du nouveau code : GPL-3.0 comme le cadre, ou autre ?
-
 ## Références
 
 - myNBT – iDrive 4 Apps : <https://github.com/Kammelleon/myNBT-iD4-Apps>
 - valinet/nbt-aacp (Android Auto / CarPlay NBT) : <https://github.com/valinet/nbt-aacp>
 - NBT-AAD (client MOST) : <https://github.com/Sq00ky/Supra-iDrive6-Android-Auto>
-- NBTEVO_GAUGE_APP : <https://github.com/MGD4096/NBTEVO_GAUGE_APP>
-- nbtevo-id6-apps : <https://github.com/FreZZZeR/nbtevo-id6-apps>
+- Base DME MEVD17.2 : <https://emdzej.github.io/ediabasx-docs-sgbd/sgbd/mevd172/>
+- CDS : <https://bimmergestalt.github.io/BMWConnectedAnalysis/cds/>
 - BMW-NBT-Emulator : <https://github.com/DAviS0d/BMW-NBT-Emulator>
