@@ -129,8 +129,7 @@ baro 98 kPa, admission 51 °C, débit d'air 5,1–5,4 g/s, rail 88,8–89,2 bar,
 eau 96–97 °C, huile 94–98 °C, tension 14,38 V, avance −3°, STFT +3,1 %,
 LTFT +8,6 %.
 
-Reste à vérifier : les valeurs **en roulant** (boost > 0 sous charge) et
-l'accès **depuis le HU_NBT** (HSFZ NBT → ZGW, ou tunnel MOST).
+Reste à vérifier : les valeurs **en roulant** (boost > 0 sous charge).
 
 ### 3. DIDs BMW N55 (MEVD17.2) via UDS `22` — partiellement connu
 
@@ -151,6 +150,20 @@ l'accès **depuis le HU_NBT** (HSFZ NBT → ZGW, ou tunnel MOST).
 - **`22 DA12`** → 2 octets big-endian, **`valeur − 48` °C** : `00 65` = 53 °C
   puis `00 66` = 54 °C, en lente montée → mesure vivante et échelle confirmée.
 - `DA10` → `00 00` ; `DA11`, `DA13`, `1001`, `1002` → refus `7F 22 31`.
+
+### 5. Accès depuis le HU_NBT (validé le 20/12/2026, moteur tournant)
+
+- **HSFZ NBT → ZGW** (`169.254.68.87:6801`) : validé. La connexion TCP est
+  ouverte par le NBT (tunnel SSH `direct-tcpip` vers le ZGW), puis le client
+  UDS du PC traverse le tunnel : DME `0C` = 660 tr/min, `0B` = 94 kPa,
+  `05` = 96 °C, `5C` = 99 °C ; EGS `22 DA12` = **58 °C**. Aucun outil réseau
+  brut n'est installé sur l'unité (`nc`, `curl`, `python` absents).
+- **Tunnel diagnostic MOST** : validé avec `nbt_boost --verbose --once` (lecteur
+  de l'app Boost and torque, payload myNBT Apps Manager 1.2.0) copié
+  temporairement dans `/fs/ram3` puis exécuté sur le NBT : clé `06F0`, lien
+  MOST up, DME `4201` = 991,41 hPa (79 ms), `4205` = 990,70 hPa (96 ms),
+  `exit=0`. Fichier et verrou RAM supprimés après le test, aucune app installée.
+- Détail : [`docs/test-dme-2026-12-20.md`](docs/test-dme-2026-12-20.md) §4.
 
 `Boost = MAP − pression atmosphérique` ; `boost(mbar) = ((2 × live − ambient) × 10) / 256`
 (formule du lecteur myNBT) reste valable pour la carte Boost si l'on garde les
@@ -179,7 +192,8 @@ USB pour désactiver, valeurs rafraîchies uniquement quand la page a le focus.
 - [ ] **QNX SDP 6.5.0 x86 sous licence** (demande en cours).
 - [ ] `libAppFramework.A.so` et `libCoreFramework.A.so` copiées depuis **ton** NBT dans `local/hmi-libs/` (jamais publiées).
 - [ ] **Python 3 + Pillow** et **Node.js 24** sur le PC (absents actuellement).
-- [ ] NBT : `REMOTE_HMI` + `TERMINAL_UI` codés, SSH root, câble ENET, contact mis.
+- [x] NBT : `REMOTE_HMI` + `TERMINAL_UI` codés, SSH root, câble ENET, contact
+  mis ; accès HSFZ NBT → ZGW et tunnel MOST validés le 20/12/2026.
 - [ ] Optionnel : QEMU (`qemu-system-i386`) pour les essais hors voiture.
 
 ## Feuille de route
@@ -190,16 +204,20 @@ USB pour désactiver, valeurs rafraîchies uniquement quand la page a le focus.
   tournant (ralenti) : OBD Mode 01 validé sur le DME `0x12` via le ZGW (toutes
   les cartes de la capture sauf Trans temp), DID `4205`, `4201`, `4300`, `4402`,
   `4807` confirmés, `4AB1` répond ; température de boîte confirmée sur l'EGS
-  `0x18` (`22 DA12`, 53 → 54 °C). Détail :
+  `0x18` (`22 DA12`, 53 → 54 °C). Accès depuis le NBT validé dans les deux
+  voies : HSFZ NBT → ZGW (DME + EGS) et tunnel MOST (`nbt_boost --once`,
+  DME `4205`/`4201`). Détail :
   [`docs/test-dme-2026-12-20.md`](docs/test-dme-2026-12-20.md).
-  Reste : valeurs en roulant (`4AB1`, boost > 0) et accès depuis le NBT.
+  Reste : valeurs en roulant (`4AB1`, boost > 0).
 - [ ] **M2 — Catalogue et profil.** Figer la liste des mesures disponibles sur
   cette voiture avec unité, échelle, min/max, seuil rouge ; écrire le schéma
   JSON et les profils.
 - [ ] **M3 — Page grille (CDS seule).** Cartes de la capture disponibles via
   CDS, rendu des valeurs et aiguilles, `--` sur donnée absente, build QEMU.
-- [ ] **M4 — Reader.** OBD Mode 01 ou DID `22` via le tunnel MOST (patron
-  `apps/boost-and-torque`), lecture seule, un seul lecteur à la fois.
+- [ ] **M4 — Reader.** Voie validée : un lecteur QNX unique en HSFZ NBT → ZGW
+  (`169.254.68.87:6801`) pour OBD Mode 01, DID `22` et EGS `22 DA12` ; le
+  tunnel MOST (`nbt_boost`, patron `apps/boost-and-torque`) fonctionne aussi
+  pour `4201`/`4205`. Lecture seule, un seul lecteur à la fois.
 - [ ] **M5 — Installation et validation voiture.** Via Apps Manager, véhicule à
   l'arrêt, logs exportés, garde vérifiée, retour iDrive (BACK/MENU) et split
   screen contrôlés.
