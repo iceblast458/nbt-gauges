@@ -136,7 +136,8 @@ boost > 0) et l'accès **depuis le HU_NBT** (HSFZ NBT → ZGW, ou tunnel MOST).
 | Vitesse route | `4AB1` | répond (0 à l'arrêt) ; échelle à confirmer |
 | Température d'eau | `4300` | répond : ×0,75 − 48 → 95,25 °C (confirmé) |
 | Température d'huile | `4402` | répond : ×0,75 − 48 → 94,5 °C (confirmé) |
-| Charge, admission, débit d'air, rail, temp. boîte | — | à identifier dans la base `mevd172` / EGS `0x18` |
+| Charge, admission, débit d'air, rail | — | couverts par OBD Mode 01 ci-dessus (pas de DID nécessaire) |
+| Température de boîte | — | à identifier côté EGS `0x18` ou CDS |
 
 `Boost = MAP − pression atmosphérique` ; `boost(mbar) = ((2 × live − ambient) × 10) / 256`
 (formule du lecteur myNBT) reste valable pour la carte Boost si l'on garde les
